@@ -7,6 +7,9 @@ from qdrant_client import AsyncQdrantClient
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from redis.exceptions import RedisError
 
+from .rag import hybrid_search
+from .schemas import SearchRequest, SearchResponse
+
 app = FastAPI(
     title="Authomatization AI Gateway",
     description="Intelligent Real Estate Automation",
@@ -23,7 +26,7 @@ async def health_check():
     redis_ok = False
     qdrant_ok = False
 
-    # 1. Ping Redis inside docket
+    # 1. Ping Redis inside Docker
     r = None
     try:
         r = redis.from_url(REDIS_URL)
@@ -57,3 +60,9 @@ async def health_check():
             "gemini_api_key": "loaded" if gemini_configured else "missing",
         },
     }
+
+
+@app.post("/api/v1/search", response_model=SearchResponse)
+async def search_knowledge(payload: SearchRequest) -> SearchResponse:
+    """Hybrid search Cyprus real estate and FAQ."""
+    return await hybrid_search(payload)
