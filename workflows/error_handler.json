@@ -1,0 +1,64 @@
+{
+  "name": "Error handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "ebc0a184-9d92-42cb-bd56-c137de4c0b8a",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "push",
+        "list": "alerts:workflow_errors",
+        "messageData": "={{ JSON.stringify({ ts: $now.toISO(), workflow: $json.workflow.name, error: $json.execution.error.message }) }}"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "5edf69bc-7b93-42bf-be7e-2ba5048bbd4e",
+      "name": "Redis",
+      "credentials": {
+        "redis": {
+          "id": "k1dSltBwMoDm7roi",
+          "name": "Redis account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Redis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "81913520-9148-4ad6-ab4b-293976f698f0",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "fc505c7b53c44b8ebf1eca4be001f4d56acc2515b05a9b3e379ffe12782060e3"
+  },
+  "nodeGroups": [],
+  "id": "4AJV3Hi5M6j6l4cz",
+  "tags": []
+}

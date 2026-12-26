@@ -1,0 +1,441 @@
+{
+  "name": "WhatsApp AI Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -48,
+        16
+      ],
+      "id": "d596a018-02be-4726-9925-e59682fbdecb",
+      "name": "WhatsApp Webhook",
+      "webhookId": "2ef31e01-9700-462d-8fc0-c44808a58f56"
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "binaryData": true,
+        "dataPropertyName": "expected_signature"
+      },
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        176,
+        16
+      ],
+      "id": "cb70c06e-b58d-4461-859f-d674565c2afe",
+      "name": "Compute HMAC",
+      "credentials": {
+        "crypto": {
+          "id": "TkJyouyD6IzMYK2z",
+          "name": "Crypto account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "d01a50d2-6bdb-4eab-a8a1-232afb6d90bb",
+              "leftValue": "={{ 'sha256=' + $json.expected_signature }}",
+              "rightValue": "={{ $json.headers['x-hub-signature-256'] }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        400,
+        16
+      ],
+      "id": "cf133806-4f16-430e-bff9-c1e9d122df6a",
+      "name": "Valid Signature?"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"status\": \"rejected\", \n  \"reason\": \"Invalid X-Hub-Signature-256\"\n}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        624,
+        96
+      ],
+      "id": "89e4ce72-44ec-4776-b53d-6d86c6e07831",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || {};\nconst value = body?.entry?.[0]?.changes?.[0]?.value || {};\nconst msg = value?.messages?.[0];\n\nif (!msg || !msg.text?.body) {\n  throw new Error(\"Payload does not contain a text user message.\");\n}\n\nconst phone = String(msg.from);\n\nreturn [\n  {\n    json: {\n      message_id: String(msg.id),\n      phone: phone,\n      contact_name: value?.contacts?.[0]?.profile?.name || \"WhatsApp Client\",\n      user_id: `wa_${phone}`,\n      text: String(msg.text.body),\n      // Meta Click-to-WhatsApp Ads passes ad campaign title in referral.headline\n      utm_source: msg?.referral?.headline || \"whatsapp_organic\",\n      idempotency_key: `wa:seen:${msg.id}`,\n      history_key: `chat:history:wa_${phone}`,\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        624,
+        -80
+      ],
+      "id": "fb6a7c9f-2ace-4d71-bc68-8e69ce08bd20",
+      "name": "Parse WhatsApp Payload"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "seen_status",
+        "key": "={{ $json.idempotency_key }}",
+        "keyType": "string",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        848,
+        -80
+      ],
+      "id": "efcd1224-fdb6-4e5b-9c33-71351e3df846",
+      "name": "Check Duplicate ID",
+      "alwaysOutputData": true,
+      "credentials": {
+        "redis": {
+          "id": "k1dSltBwMoDm7roi",
+          "name": "Redis account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "2d669e89-ed67-4705-9ab9-894b5787f3d8",
+              "leftValue": "={{ $json.seen_status }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1072,
+        -80
+      ],
+      "id": "3b67cad4-8894-4472-a14e-c0478822fe24",
+      "name": "Is new message?"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"status\": \"duplicate_ignored\"\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1296,
+        16
+      ],
+      "id": "87faeb85-a98d-4afb-80c3-7b865bb0546a",
+      "name": "Ack Duplicate 200"
+    },
+    {
+      "parameters": {
+        "operation": "set",
+        "key": "={{ $('Parse WhatsApp Payload').item.json.idempotency_key }}",
+        "value": "processed",
+        "keyType": "string",
+        "expire": true,
+        "ttl": 86400
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        1296,
+        -176
+      ],
+      "id": "0013d070-1382-45ea-a238-0d27d9f0fc53",
+      "name": "Mark message seen",
+      "alwaysOutputData": true,
+      "credentials": {
+        "redis": {
+          "id": "k1dSltBwMoDm7roi",
+          "name": "Redis account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://fastapi-gateway:8000/api/v1/chat",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  {\n    user_id: $('Parse WhatsApp Payload').item.json.user_id,\n    message: $('Parse WhatsApp Payload').item.json.text,\n    channel: \"whatsapp\",\n    utm_source: $('Parse WhatsApp Payload').item.json.utm_source,\n    model_tier: \"auto\",\n    history: $json.raw_history ? JSON.parse($json.raw_history) : []\n  }\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1712,
+        -176
+      ],
+      "id": "e4979c14-0022-4219-98f3-751402845bf2",
+      "name": "Call FastAPI AI Gateway",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pcKqsF64SlTeiWpr",
+          "name": "FastAPI Gateway Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "set",
+        "key": "={{ $('Parse WhatsApp Payload').item.json.history_key }}",
+        "value": "={{\n  JSON.stringify([\n    ...($('Load Chat History').item.json.raw_history ? JSON.parse($('Load Chat History').item.json.raw_history) : []),\n    { role: \"user\", content: $('Parse WhatsApp Payload').item.json.text },\n    { role: \"assistant\", content: $json.ai.reply_text }\n  ].slice(-10))\n}}",
+        "keyType": "string",
+        "expire": true,
+        "ttl": 604800
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        -176
+      ],
+      "id": "6e7bb51a-6496-45e7-82a8-642568b3482e",
+      "name": "Save Updated History",
+      "credentials": {
+        "redis": {
+          "id": "k1dSltBwMoDm7roi",
+          "name": "Redis account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "raw_history",
+        "key": "={{ $('Parse WhatsApp Payload').item.json.history_key }}",
+        "keyType": "string",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        1504,
+        -176
+      ],
+      "id": "b259e64f-effb-4582-9d4c-ca7a4e0645ab",
+      "name": "Load Chat History",
+      "alwaysOutputData": true,
+      "credentials": {
+        "redis": {
+          "id": "k1dSltBwMoDm7roi",
+          "name": "Redis account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{\n  {\n    status: \"ok\",\n    whatsapp_to: $('Parse WhatsApp Payload').item.json.phone,\n    reply_text: $('Call FastAPI AI Gateway').item.json.ai.reply_text,\n    lead_score: $('Call FastAPI AI Gateway').item.json.ai.lead_score,\n    next_action: $('Call FastAPI AI Gateway').item.json.ai.next_action,\n    recommended_codes: $('Call FastAPI AI Gateway').item.json.ai.recommended_codes,\n    model_used: $('Call FastAPI AI Gateway').item.json.telemetry.model_used\n  }\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2144,
+        -176
+      ],
+      "id": "aca5e298-6bb0-4e71-8f0b-edae99f3ab1c",
+      "name": "Reply Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "WhatsApp Webhook": {
+      "main": [
+        [
+          {
+            "node": "Compute HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute HMAC": {
+      "main": [
+        [
+          {
+            "node": "Valid Signature?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Signature?": {
+      "main": [
+        [
+          {
+            "node": "Parse WhatsApp Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse WhatsApp Payload": {
+      "main": [
+        [
+          {
+            "node": "Check Duplicate ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Duplicate ID": {
+      "main": [
+        [
+          {
+            "node": "Is new message?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is new message?": {
+      "main": [
+        [
+          {
+            "node": "Mark message seen",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ack Duplicate 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark message seen": {
+      "main": [
+        [
+          {
+            "node": "Load Chat History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call FastAPI AI Gateway": {
+      "main": [
+        [
+          {
+            "node": "Save Updated History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Chat History": {
+      "main": [
+        [
+          {
+            "node": "Call FastAPI AI Gateway",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Updated History": {
+      "main": [
+        [
+          {
+            "node": "Reply Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "4AJV3Hi5M6j6l4cz",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "dde4689d-8dd8-4bd5-8d65-af4482bbe048",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "fc505c7b53c44b8ebf1eca4be001f4d56acc2515b05a9b3e379ffe12782060e3"
+  },
+  "nodeGroups": [],
+  "id": "lk6EiWuqToFJoSUN",
+  "tags": []
+}
