@@ -1,0 +1,194 @@
+{
+  "name": "Manager action",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "hitl-action",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "b970cdc5-8474-4990-a2ce-a11ad1511233",
+      "name": "Webhook",
+      "webhookId": "384920ae-dcac-4f9e-8c0e-c7e81a375ad6"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "4e8f4950-36b5-451c-9a1f-d5eb89ed4ad8",
+              "leftValue": "={{ $json.query.action }}",
+              "rightValue": "pause",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        0
+      ],
+      "id": "a6d0b313-dae8-415a-b3e3-55d8c588d75c",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "set",
+        "key": "=handoff:{{ $json.query.user_id }}",
+        "value": "paused",
+        "expire": true,
+        "ttl": 86400
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        448,
+        -96
+      ],
+      "id": "139da8e1-e173-44d4-99c0-56af287e152e",
+      "name": "Redis",
+      "credentials": {
+        "redis": {
+          "id": "k1dSltBwMoDm7roi",
+          "name": "Redis account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "=AI auto-replies PAUSED for {{ $('Webhook').item.json.query.user_id }}. Human broker is now in control.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        672,
+        -96
+      ],
+      "id": "6dc334d2-ef36-4faa-969b-9012a22850ec",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "=handoff:{{ $json.query.user_id }}"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        448,
+        96
+      ],
+      "id": "bebf572c-882d-42b6-a6e5-17e715d5334b",
+      "name": "Redis1",
+      "credentials": {
+        "redis": {
+          "id": "k1dSltBwMoDm7roi",
+          "name": "Redis account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "=AI auto-replies RESUMED & VIP Offer approved for {{ $('Webhook').item.json.query.user_id }}!",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        672,
+        96
+      ],
+      "id": "85ccea89-1e05-4b7c-9dad-a8b8af4bb015",
+      "name": "Respond to Webhook1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Redis",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Redis1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "6a1fbcc1-842e-4506-9b43-6bffdd920017",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "fc505c7b53c44b8ebf1eca4be001f4d56acc2515b05a9b3e379ffe12782060e3"
+  },
+  "nodeGroups": [],
+  "id": "uRCvpP62hLKOO7SP",
+  "tags": []
+}

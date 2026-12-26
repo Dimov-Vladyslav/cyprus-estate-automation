@@ -218,7 +218,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        1712,
+        2080,
         -176
       ],
       "id": "e4979c14-0022-4219-98f3-751402845bf2",
@@ -242,7 +242,7 @@
       "type": "n8n-nodes-base.redis",
       "typeVersion": 1,
       "position": [
-        1920,
+        2304,
         -176
       ],
       "id": "6e7bb51a-6496-45e7-82a8-642568b3482e",
@@ -265,7 +265,7 @@
       "type": "n8n-nodes-base.redis",
       "typeVersion": 1,
       "position": [
-        1504,
+        1872,
         -176
       ],
       "id": "b259e64f-effb-4582-9d4c-ca7a4e0645ab",
@@ -287,11 +287,471 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
       "position": [
-        2144,
+        2544,
         -176
       ],
       "id": "aca5e298-6bb0-4e71-8f0b-edae99f3ab1c",
       "name": "Reply Webhook"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "handoff_status",
+        "key": "=handoff:{{ $('Parse WhatsApp Payload').item.json.user_id }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        1520,
+        -176
+      ],
+      "id": "0b69598e-f33a-492d-8317-cd1f78fdfedf",
+      "name": "Check human handoff",
+      "alwaysOutputData": true,
+      "credentials": {
+        "redis": {
+          "id": "k1dSltBwMoDm7roi",
+          "name": "Redis account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "705e55ff-24d1-4f72-b139-f1c26d6ed324",
+              "leftValue": "={{ $json.handoff_status }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1680,
+        -176
+      ],
+      "id": "68ed1a15-4d67-4c72-837f-fe2699b41483",
+      "name": "Is AI active?"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"status\": \"paused_for_human_agent\"}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1824,
+        16
+      ],
+      "id": "a73192c6-75b1-436d-95f8-3d5008dac92f",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1WSMibeJXIEfT4fpsDrz1He7ZI1fJ8ipWEOH_G4IxTWk",
+          "mode": "list",
+          "cachedResultName": "Cyprus Estate",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1WSMibeJXIEfT4fpsDrz1He7ZI1fJ8ipWEOH_G4IxTWk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Лист1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1WSMibeJXIEfT4fpsDrz1He7ZI1fJ8ipWEOH_G4IxTWk/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "user_id": "={{ $('Parse WhatsApp Payload').item.json.user_id }}",
+            "phone": "={{ $('Parse WhatsApp Payload').item.json.phone }}",
+            "utm_source": "={{ $('Parse WhatsApp Payload').item.json.utm_source }}",
+            "city": "={{ $('Call FastAPI AI Gateway').item.json.ai.extracted_city || '' }}",
+            "budget_eur": "={{ $('Call FastAPI AI Gateway').item.json.ai.extracted_budget_eur || '' }}",
+            "lead_score": "={{ $('Call FastAPI AI Gateway').item.json.ai.lead_score }}",
+            "sentiment": "={{ $('Call FastAPI AI Gateway').item.json.ai.sentiment }}",
+            "intent": "={{ $('Call FastAPI AI Gateway').item.json.ai.intent }}",
+            "next_action": "={{ $('Call FastAPI AI Gateway').item.json.ai.next_action }}",
+            "model_used": "={{ $('Call FastAPI AI Gateway').item.json.telemetry.model_used }}",
+            "cost_usd": "={{ $('Call FastAPI AI Gateway').item.json.telemetry.estimated_cost_usd }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "utm_source",
+              "displayName": "utm_source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "city",
+              "displayName": "city",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "budget_eur",
+              "displayName": "budget_eur",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lead_score",
+              "displayName": "lead_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sentiment",
+              "displayName": "sentiment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "intent",
+              "displayName": "intent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "next_action",
+              "displayName": "next_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "model_used",
+              "displayName": "model_used",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "cost_usd",
+              "displayName": "cost_usd",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2224,
+        32
+      ],
+      "id": "63fac1fd-b39d-419d-a8d6-795986707cbc",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "WqMN6tUW1IQB0BjK",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "email": "={{ $('Parse WhatsApp Payload').item.json.phone }}@wa.example.com",
+        "additionalFields": {
+          "city": "={{ $('Call FastAPI AI Gateway').item.json.ai.extracted_city || 'Cyprus' }}",
+          "firstName": "={{ $('Parse WhatsApp Payload').item.json.contact_name }}",
+          "message": "=Score {{ $('Call FastAPI AI Gateway').item.json.ai.lead_score }}/100 | UTM: {{ $('Parse WhatsApp Payload').item.json.utm_source }}",
+          "phoneNumber": "=+{{ $('Parse WhatsApp Payload').item.json.phone }}"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.3,
+      "position": [
+        2624,
+        16
+      ],
+      "id": "191ba1f2-5eb5-4574-bf9d-c78ff53ea275",
+      "name": "Create or update a contact",
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "bidHhCSrnIj5AeMR",
+          "name": "HubSpot Service Key account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "1d7fddf6-85c4-425d-8577-9880a022d077",
+              "leftValue": "={{ $('Call FastAPI AI Gateway').item.json.ai.lead_score }}",
+              "rightValue": 60,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2848,
+        16
+      ],
+      "id": "4c276228-9aa7-433b-a84f-11c6a3abf4f0",
+      "name": "Is lead score good?"
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "deal",
+        "stage": "appointmentscheduled",
+        "additionalFields": {
+          "amount": "={{ $('Call FastAPI AI Gateway').item.json.ai.extracted_budget_eur || 350000 }}",
+          "description": "={{ $('Call FastAPI AI Gateway').item.json.ai.crm_summary }}",
+          "dealName": "={{ $('Parse WhatsApp Payload').item.json.contact_name }} — {{ $('Call FastAPI AI Gateway').item.json.ai.recommended_codes.join(', ') || 'Cyprus Inquiry' }}"
+        }
+      },
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.3,
+      "position": [
+        3072,
+        -80
+      ],
+      "id": "da8b3d33-97da-4dc9-a0b7-38166f169a3b",
+      "name": "Create a deal",
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "bidHhCSrnIj5AeMR",
+          "name": "HubSpot Service Key account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Call FastAPI AI Gateway').item.json.ai.next_action }}",
+                    "rightValue": "book_viewing",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "aa131834-3bc5-41ff-883d-a15534374b3a"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "8ff15dd5-7a75-4c04-9977-20cec046a5a6",
+                    "leftValue": "={{ $('Call FastAPI AI Gateway').item.json.ai.next_action }}",
+                    "rightValue": "human_handoff",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "655a7ced-4723-4c66-b2be-3a290fe27158",
+                    "leftValue": "={{ $('Call FastAPI AI Gateway').item.json.ai.next_action }}",
+                    "rightValue": "send_offer",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        2432,
+        368
+      ],
+      "id": "7c5296f9-fc88-4f5d-86fc-613260f866cb",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "cyprusestate74@gmail.com",
+          "mode": "list",
+          "cachedResultName": "cyprusestate74@gmail.com"
+        },
+        "start": "={{ $now.plus({ days: 1 }).set({ hour: 11, minute: 0, second: 0 }).toISO() }}",
+        "end": "={{ $now.plus({ days: 1 }).set({ hour: 11, minute: 45, second: 0 }).toISO() }}",
+        "additionalFields": {
+          "description": "=Phone: +{{ $('Parse WhatsApp Payload').item.json.phone }} | {{ $('Call FastAPI AI Gateway').item.json.ai.crm_summary }}",
+          "summary": "=Property Viewing: {{ $('Call FastAPI AI Gateway').item.json.ai.recommended_codes.join(', ') }} ({{ $('Parse WhatsApp Payload').item.json.contact_name }})"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        2704,
+        192
+      ],
+      "id": "cd688387-e23a-4a31-b409-6370ef39a31b",
+      "name": "Create an event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "TGgODtSCwg7RknUd",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "cyprusestate74@gmail.com",
+        "subject": "=[Cyprus Estate HITL] {{ $('Call FastAPI AI Gateway').item.json.ai.next_action.toUpperCase() }} — {{ $('Parse WhatsApp Payload').item.json.contact_name }} (Score: {{ $('Call FastAPI AI Gateway').item.json.ai.lead_score }})",
+        "message": "=<h3>Action Required: {{ $('Call FastAPI AI Gateway').item.json.ai.next_action }}</h3>\n<p><b>Client:</b> {{ $('Parse WhatsApp Payload').item.json.contact_name }} (+{{ $('Parse WhatsApp Payload').item.json.phone }})</p>\n<p><b>Budget:</b> EUR {{ $('Call FastAPI AI Gateway').item.json.ai.extracted_budget_eur || 'N/A' }} | <b>Sentiment:</b> {{ $('Call FastAPI AI Gateway').item.json.ai.sentiment }}</p>\n<p><b>Summary:</b> {{ $('Call FastAPI AI Gateway').item.json.ai.crm_summary }}</p>\n<p>\n  <a href=\"http://localhost:5678/webhook/hitl-action?user_id={{ $('Parse WhatsApp Payload').item.json.user_id }}&action=pause\" style=\"padding:10px 16px;background:#d9534f;color:#fff;text-decoration:none;border-radius:6px;\">Take Over Chat (Pause AI)</a>\n  &nbsp;&nbsp;\n  <a href=\"http://localhost:5678/webhook/hitl-action?user_id={{ $('Parse WhatsApp Payload').item.json.user_id }}&action=resume\" style=\"padding:10px 16px;background:#28a745;color:#fff;text-decoration:none;border-radius:6px;\">Approve Offer & Keep AI Active</a>\n</p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.3,
+      "position": [
+        2624,
+        384
+      ],
+      "id": "22db45d0-753e-46f8-ba1b-b97cfa4bc8fc",
+      "name": "Send a message",
+      "webhookId": "42bd4b03-b326-40cb-af03-9f2b437a3a81",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "7uZwAuscskUdtptL",
+          "name": "Gmail account"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -380,7 +840,7 @@
       "main": [
         [
           {
-            "node": "Load Chat History",
+            "node": "Check human handoff",
             "type": "main",
             "index": 0
           }
@@ -416,6 +876,97 @@
             "node": "Reply Webhook",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Create or update a contact",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check human handoff": {
+      "main": [
+        [
+          {
+            "node": "Is AI active?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is AI active?": {
+      "main": [
+        [
+          {
+            "node": "Load Chat History",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create or update a contact": {
+      "main": [
+        [
+          {
+            "node": "Is lead score good?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is lead score good?": {
+      "main": [
+        [
+          {
+            "node": "Create a deal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Create an event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -430,7 +981,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "availableInMCP": false
   },
-  "versionId": "dde4689d-8dd8-4bd5-8d65-af4482bbe048",
+  "versionId": "3507028c-5c4c-4db9-a9d3-df2929165745",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "fc505c7b53c44b8ebf1eca4be001f4d56acc2515b05a9b3e379ffe12782060e3"
