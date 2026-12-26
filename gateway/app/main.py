@@ -1,28 +1,38 @@
 import os
 
 import redis.asyncio as redis
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from httpx import HTTPError
 from qdrant_client import AsyncQdrantClient
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 from redis.exceptions import RedisError
 
+from .governance import check_rate_limit, verify_api_key
 from .rag import hybrid_search
-from .schemas import SearchRequest, SearchResponse
+from .router_llm import get_telemetry_summary, process_chat_message
+from .schemas import (
+    ChatRequest,
+    ChatResponse,
+    SearchRequest,
+    SearchResponse,
+    TelemetrySummaryResponse,
+)
 
 app = FastAPI(
     title="Authomatization AI Gateway",
-    description="Intelligent Real Estate Automation",
-    version="0.1.0",
+    description="Intelligent Cyprus Real Estate Automation & GDPR Governance API",
+    version="0.3.0",
 )
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
 QDRANT_URL = os.getenv("QDRANT_URL", "http://qdrant:6333")
 
+API_VERSION_PATH = "/api/v1"
+
 
 @app.get("/health")
 async def health_check():
-    """Check Redis connection, Qdrant and Gemini key."""
+    """Check Redis connection, Qdrant availability, and Gemini API key."""
     redis_ok = False
     qdrant_ok = False
 
@@ -37,7 +47,7 @@ async def health_check():
         if r is not None:
             await r.aclose()
 
-    # 2. Check Qdrant db
+    # 2. Check Qdrant DB
     qdrant = None
     try:
         qdrant = AsyncQdrantClient(url=QDRANT_URL)
@@ -62,7 +72,32 @@ async def health_check():
     }
 
 
-@app.post("/api/v1/search", response_model=SearchResponse)
+@app.post(
+    API_VERSION_PATH + "/search",
+    response_model=SearchResponse,
+    dependencies=[Depends(verify_api_key)],
+)
 async def search_knowledge(payload: SearchRequest) -> SearchResponse:
-    """Hybrid search Cyprus real estate and FAQ."""
+    """Hybrid search across Cyprus real estate properties and legal FAQ."""
     return await hybrid_search(payload)
+
+
+@app.post(
+    API_VERSION_PATH + "/chat",
+    response_model=ChatResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+async def chat_with_agent(payload: ChatRequest) -> ChatResponse:
+    """Main AI endpoint: rate limiting, RAG retrieval, Gemini JSON, GDPR logging."""
+    await check_rate_limit(payload.user_id)
+    return await process_chat_message(payload)
+
+
+@app.get(
+    API_VERSION_PATH + "/telemetry",
+    response_model=TelemetrySummaryResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+async def read_telemetry() -> TelemetrySummaryResponse:
+    """Return aggregated router costs, latency, and GDPR-redacted audit logs."""
+    return await get_telemetry_summary()

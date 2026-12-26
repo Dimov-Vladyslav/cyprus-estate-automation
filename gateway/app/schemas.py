@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 
 class SearchRequest(BaseModel):
-    """Params of hybrid search based on RAG"""
+    """Hybrid search parameters based on RAG."""
 
     query: str = Field(
         ...,
@@ -56,3 +56,161 @@ class SearchResponse(BaseModel):
 
     total_found: int
     results: list[KnowledgeItem]
+
+
+class ChatMessage(BaseModel):
+    """Single message turn from conversation history."""
+
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class ChatRequest(BaseModel):
+    """Incoming client message payload from n8n, voice widget, or web demo."""
+
+    user_id: str = Field(
+        ...,
+        min_length=1,
+        description="Unique client ID (Telegram chat_id, WhatsApp phone, or session)",
+        examples=["tg_984120"],
+    )
+    message: str = Field(
+        ...,
+        min_length=1,
+        description="Raw client message.",
+        examples=[
+            (
+                "Hi! Looking for a 3-4 bedroom family villa in Limassol near an English "
+                "school, budget up to 800k. My phone is +357 99 456789."
+            )
+        ],
+    )
+    channel: Literal["telegram", "whatsapp", "voice", "web"] = Field(
+        default="web",
+        description="Source communication channel",
+    )
+    utm_source: str | None = Field(
+        default=None,
+        description="Marketing campaign UTM tag for deep-funnel attribution",
+        examples=["meta_limassol_families"],
+    )
+    model_tier: Literal["auto", "fast", "pro"] = Field(
+        default="auto",
+        description="Routing mode: 'auto', 'fast, or 'pro'",
+    )
+    history: list[ChatMessage] = Field(
+        default_factory=list,
+        description="Previous dialogue turns loaded from Redis",
+    )
+
+
+class LLMStructuredOutput(BaseModel):
+    """Strict JSON contract enforced directly on Gemini response_schema."""
+
+    reply_text: str = Field(
+        ...,
+        description=(
+            "Helpful, concise reply in the exact language used by the client, "
+            "strictly grounded in the provided Cyprus knowledge context."
+        ),
+    )
+    detected_language: Literal["en", "el", "ru", "other"] = Field(
+        ...,
+        description="Detected language of the client message.",
+    )
+    intent: Literal[
+        "property_search",
+        "legal_faq",
+        "book_viewing",
+        "price_negotiation",
+        "complaint",
+        "general",
+    ] = Field(..., description="Primary business intent of the message.")
+    lead_score: int = Field(
+        ...,
+        ge=0,
+        le=100,
+        description=(
+            "Lead qualification score 0-100 based on budget clarity, timeline, "
+            "property specificity, and viewing readiness."
+        ),
+    )
+    extracted_budget_eur: int | None = Field(
+        default=None,
+        description="Client budget in EUR if stated in message or history, else null.",
+    )
+    extracted_city: str | None = Field(
+        default=None,
+        description="Target Cyprus city (Limassol, Nicosia, Paphos, Larnaca) or null.",
+    )
+    recommended_codes: list[str] = Field(
+        default_factory=list,
+        description="Knowledge item codes referenced in the reply (e.g. ['LIM-102']).",
+    )
+    sentiment: float = Field(
+        ...,
+        ge=0.0,
+        le=1.0,
+        description="Client sentiment from 0.0 (angry/frustrated) to 1.0 (enthusiastic).",
+    )
+    next_action: Literal["none", "book_viewing", "send_offer", "human_handoff"] = Field(
+        ...,
+        description=(
+            "Action trigger for n8n: 'book_viewing' if client wants a tour/call slot; "
+            "'send_offer' if client wants brochure/offer details on a specific unit; "
+            "'human_handoff' if budget >= 500000, sentiment < 0.35, or asks for human; "
+            "otherwise 'none'."
+        ),
+    )
+    crm_summary: str = Field(
+        ...,
+        description="Concise 1-sentence English summary of client needs for HubSpot CRM.",
+    )
+
+
+class TelemetryInfo(BaseModel):
+    """Per-request execution telemetry and GDPR governance metrics."""
+
+    model_used: str
+    fallback_used: bool
+    latency_ms: int
+    prompt_tokens: int
+    completion_tokens: int
+    estimated_cost_usd: float
+    pii_masked_count: int
+
+
+class ChatResponse(BaseModel):
+    """Full AI Gateway response returned to n8n / client."""
+
+    ai: LLMStructuredOutput
+    matched_items: list[KnowledgeItem]
+    telemetry: TelemetryInfo
+
+
+class RecentLogEntry(BaseModel):
+    """Anonymized GDPR-safe audit log record stored in Redis."""
+
+    timestamp_utc: str
+    channel: str
+    utm_source: str | None = None
+    masked_message: str
+    model_used: str
+    intent: str
+    lead_score: int
+    next_action: str
+    latency_ms: int
+    estimated_cost_usd: float
+
+
+class TelemetrySummaryResponse(BaseModel):
+    """Aggregated gateway governance and cost telemetry from Redis."""
+
+    total_requests: int
+    total_tokens: int
+    avg_latency_ms: float
+    total_estimated_cost_usd: float
+    pii_masked_total: int
+    fallback_count: int
+    requests_by_model: dict[str, int]
+    recent_logs: list[RecentLogEntry]
