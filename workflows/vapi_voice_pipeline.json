@@ -1,0 +1,623 @@
+{
+  "name": "Vapi Voice Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vapi-events",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "924825c7-7844-4122-8a8f-e15c1f0fd824",
+      "name": "Vapi Webhook",
+      "webhookId": "6435ba47-2fb0-4d9c-a71e-430792268933"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json || {};\nconst msg = body.message || {};\nconst eventType = msg.type || \"unknown\";\n\nif (eventType === \"tool-calls\") {\n  const tc = (msg.toolCallList || [])[0] || {};\n  const rawArgs = tc?.function?.arguments ?? tc?.arguments ?? tc?.parameters ?? {};\n  const args = typeof rawArgs === \"string\" ? JSON.parse(rawArgs || \"{}\") : rawArgs;\n\n  return [{\n    json: {\n      event_type: \"tool_call\",\n      tool_call_id: String(tc.id || \"call_0\"),\n      tool_name: String(tc?.function?.name || tc?.name || \"\"),\n      query: String(args.query || \"Cyprus property\"),\n      city: args.city ? String(args.city) : null,\n      max_price_eur: args.max_price_eur ? Number(args.max_price_eur) : null,\n      client_name: String(args.client_name || \"Voice Caller\"),\n      client_phone: String(args.client_phone || \"\").replace(/\\D/g, \"\") || \"0000000000\",\n      property_code: String(args.property_code || \"Cyprus Property\"),\n    },\n  }];\n}\n\nif (eventType === \"end-of-call-report\") {\n  const callId = msg?.call?.id || String(Date.now());\n  const rawPhone = msg?.call?.customer?.number || \"\";\n  const cleanPhone = rawPhone.replace(/\\D/g, \"\") || \"0000000000\";\n  return [{\n    json: {\n      event_type: \"end_of_call\",\n      user_id: `voice_${callId}`,\n      phone: cleanPhone,\n      contact_name: \"Voice Reception Lead (Web)\",\n      transcript: String(msg.transcript || msg.summary || \"Voice inquiry completed.\"),\n    },\n  }];\n}\n\nreturn [{ json: { event_type: \"other\" } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "ef9aff5e-9c47-454a-8826-4c395ef7da4b",
+      "name": "Parse Vapi Event"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.event_type }}",
+                    "rightValue": "tool_call",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "9716de94-f200-40e6-b937-e7f7f22d2439"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "9add8dc9-6e94-49bf-8d84-defef09fd236",
+                    "leftValue": "={{ $json.event_type }}",
+                    "rightValue": "end_of_call",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "63c33aa6-93d2-43cd-97c2-47d82c69b700",
+                    "leftValue": "={{ $json.event_type }}",
+                    "rightValue": "other",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "085d2c83-7efb-4052-a8cc-19c9ea48cc6c",
+      "name": "Route Vapi Event"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"status\": \"ok\"}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        432,
+        336
+      ],
+      "id": "c31206fe-e958-4122-b682-9c491268927c",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "92304d8e-1a29-4aa6-a4e5-06fd2d86f8be",
+              "leftValue": "={{ $json.tool_name }}",
+              "rightValue": "search_cyprus_properties",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        672,
+        -176
+      ],
+      "id": "eadca376-60fe-4882-aeb9-de5120f7f417",
+      "name": "Is property search?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://fastapi-gateway:8000/api/v1/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  {\n    query: $json.query,\n    city: $json.city,\n    max_price_eur: $json.max_price_eur,\n    limit: 3\n  }\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        -272
+      ],
+      "id": "7701c809-5cb9-4b45-bafd-c45e08119a16",
+      "name": "Search Qdrant",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pcKqsF64SlTeiWpr",
+          "name": "FastAPI Gateway Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{\n  {\n    results: [\n      {\n        toolCallId: $('Parse Vapi Event').item.json.tool_call_id,\n        result: $json.results.length\n          ? $json.results.map(r => `${r.code}: ${r.title} (${r.city || 'FAQ'}), EUR ${r.price_eur || 'N/A'}, ${r.bedrooms || '-'} bedrooms, PR-eligible: ${r.pr_eligible}. ${r.description}`).join(\" | \")\n          : \"No properties matched those exact filters.\"\n      }\n    ]\n  }\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        -272
+      ],
+      "id": "0d88ede5-0a38-4f71-9697-75ea7fb640cc",
+      "name": "Return Search to Vapi"
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "cyprusestate74@gmail.com",
+          "mode": "list",
+          "cachedResultName": "cyprusestate74@gmail.com"
+        },
+        "start": "={{ $now.plus({ days: 1 }).set({ hour: 14, minute: 0, second: 0 }).toISO() }}",
+        "end": "={{ $now.plus({ days: 1 }).set({ hour: 14, minute: 45, second: 0 }).toISO() }}",
+        "additionalFields": {
+          "description": "=Booked via 24/7 AI Voice Receptionist | Phone: +{{ $json.client_phone }}",
+          "summary": "=Voice Viewing: {{ $json.property_code }} ({{ $json.client_name }})"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        896,
+        -80
+      ],
+      "id": "f160f408-ca3e-48b0-b8e1-7f8f718237f3",
+      "name": "Book Voice Viewing",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "TGgODtSCwg7RknUd",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{\n  {\n    results: [\n      {\n        toolCallId: $('Parse Vapi Event').item.json.tool_call_id,\n        result: `Viewing for ${$('Parse Vapi Event').item.json.property_code} is confirmed in Google Calendar for tomorrow at 14:00 Cyprus time.`\n      }\n    ]\n  }\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        -80
+      ],
+      "id": "bd965c2a-74c7-498e-9d98-f4fe57292196",
+      "name": "Confirm Booking to Vapi"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://fastapi-gateway:8000/api/v1/chat",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  {\n    user_id: $json.user_id,\n    message: \"Summarize and score this completed phone call transcript:\\n\" + $json.transcript,\n    channel: \"voice\",\n    utm_source: \"vapi_voice_receptionist\",\n    model_tier: \"fast\",\n    history: []\n  }\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        832,
+        256
+      ],
+      "id": "55d8544a-d631-4210-8c16-bce1b2c54140",
+      "name": "Analyze Voice Transcript",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pcKqsF64SlTeiWpr",
+          "name": "FastAPI Gateway Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"status\": \"call_logged\"}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        672,
+        176
+      ],
+      "id": "0df414c8-2efe-430d-80c2-ec3b2c7d3542",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1WSMibeJXIEfT4fpsDrz1He7ZI1fJ8ipWEOH_G4IxTWk",
+          "mode": "list",
+          "cachedResultName": "Cyprus Estate",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1WSMibeJXIEfT4fpsDrz1He7ZI1fJ8ipWEOH_G4IxTWk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Лист1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1WSMibeJXIEfT4fpsDrz1He7ZI1fJ8ipWEOH_G4IxTWk/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "user_id": "={{ $('Parse Vapi Event').item.json.user_id }}",
+            "phone": "={{ $('Parse Vapi Event').item.json.phone }}",
+            "utm_source": "vapi_voice_receptionist",
+            "city": "={{ $('Analyze Voice Transcript').item.json.ai.extracted_city || '' }}",
+            "budget_eur": "={{ $('Analyze Voice Transcript').item.json.ai.extracted_budget_eur || '' }}",
+            "lead_score": "={{ $('Analyze Voice Transcript').item.json.ai.lead_score }}",
+            "sentiment": "={{ $('Analyze Voice Transcript').item.json.ai.sentiment }}",
+            "intent": "={{ $('Analyze Voice Transcript').item.json.ai.intent }}",
+            "next_action": "={{ $('Analyze Voice Transcript').item.json.ai.next_action }}",
+            "model_used": "={{ $('Analyze Voice Transcript').item.json.telemetry.model_used }}",
+            "cost_usd": "={{ $('Analyze Voice Transcript').item.json.telemetry.estimated_cost_usd }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "utm_source",
+              "displayName": "utm_source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "city",
+              "displayName": "city",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "budget_eur",
+              "displayName": "budget_eur",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lead_score",
+              "displayName": "lead_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sentiment",
+              "displayName": "sentiment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "intent",
+              "displayName": "intent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "next_action",
+              "displayName": "next_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "model_used",
+              "displayName": "model_used",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "cost_usd",
+              "displayName": "cost_usd",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1040,
+        160
+      ],
+      "id": "57ae0c74-91a1-4d44-81ff-cc0d56eeb21b",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "WqMN6tUW1IQB0BjK",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "email": "={{ $('Parse Vapi Event').item.json.phone }}@wa.example.com",
+        "additionalFields": {
+          "city": "={{ $('Analyze Voice Transcript').item.json.ai.extracted_city || 'Cyprus' }}",
+          "firstName": "={{ $('Parse Vapi Event').item.json.contact_name }}",
+          "message": "=VOICE CALL | Score {{ $('Analyze Voice Transcript').item.json.ai.lead_score }}/100 | {{ $('Analyze Voice Transcript').item.json.ai.crm_summary }}",
+          "phoneNumber": "=+{{ $('Parse Vapi Event').item.json.phone }}"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.3,
+      "position": [
+        1072,
+        336
+      ],
+      "id": "3d9fddfe-5ea4-4584-bc2d-5cf5f13d74fb",
+      "name": "Create or update a contact",
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "bidHhCSrnIj5AeMR",
+          "name": "HubSpot Service Key account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Vapi Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Vapi Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Vapi Event": {
+      "main": [
+        [
+          {
+            "node": "Route Vapi Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Vapi Event": {
+      "main": [
+        [
+          {
+            "node": "Is property search?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is property search?": {
+      "main": [
+        [
+          {
+            "node": "Search Qdrant",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Book Voice Viewing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Qdrant": {
+      "main": [
+        [
+          {
+            "node": "Return Search to Vapi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Book Voice Viewing": {
+      "main": [
+        [
+          {
+            "node": "Confirm Booking to Vapi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Voice Transcript": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Create or update a contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Analyze Voice Transcript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "4AJV3Hi5M6j6l4cz",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "31fc58bd-0047-44ef-a316-9ed31417e414",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "fc505c7b53c44b8ebf1eca4be001f4d56acc2515b05a9b3e379ffe12782060e3"
+  },
+  "nodeGroups": [],
+  "id": "QPJlQo9Umt5OCXay",
+  "tags": []
+}
