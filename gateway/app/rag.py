@@ -97,3 +97,41 @@ async def hybrid_search(req: SearchRequest) -> SearchResponse:
         )
 
     return SearchResponse(total_found=len(items), results=items)
+
+
+async def get_property_by_code(code: str) -> KnowledgeItem | None:
+    """Fetches an exact property card from Qdrant by its SKU code (e.g. 'LIM-102')."""
+    qdrant = AsyncQdrantClient(url=QDRANT_URL)
+    try:
+        records, _ = await qdrant.scroll(
+            collection_name=COLLECTION_NAME,
+            scroll_filter=models.Filter(
+                must=[
+                    models.FieldCondition(
+                        key="code",
+                        match=models.MatchValue(value=code.strip().upper()),
+                    )
+                ]
+            ),
+            limit=1,
+            with_payload=True,
+        )
+    finally:
+        await qdrant.close()
+
+    if not records:
+        return None
+
+    payload = records[0].payload or {}
+    return KnowledgeItem(
+        code=str(payload.get("code", "")),
+        doc_type=payload.get("doc_type", "property"),
+        title=str(payload.get("title", "")),
+        city=payload.get("city"),
+        district=payload.get("district"),
+        price_eur=payload.get("price_eur"),
+        bedrooms=payload.get("bedrooms"),
+        pr_eligible=payload.get("pr_eligible"),
+        description=str(payload.get("description", "")),
+        similarity_score=1.0,
+    )

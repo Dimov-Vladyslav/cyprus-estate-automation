@@ -9,10 +9,16 @@ from redis.exceptions import RedisError
 
 from .governance import check_rate_limit, verify_api_key
 from .rag import hybrid_search
-from .router_llm import get_telemetry_summary, process_chat_message
+from .router_llm import (
+    generate_bilingual_offer,
+    get_telemetry_summary,
+    process_chat_message,
+)
 from .schemas import (
     ChatRequest,
     ChatResponse,
+    OfferGenerationRequest,
+    OfferGenerationResponse,
     SearchRequest,
     SearchResponse,
     TelemetrySummaryResponse,
@@ -101,3 +107,15 @@ async def chat_with_agent(payload: ChatRequest) -> ChatResponse:
 async def read_telemetry() -> TelemetrySummaryResponse:
     """Return aggregated router costs, latency, and GDPR-redacted audit logs."""
     return await get_telemetry_summary()
+
+
+@app.post(
+    API_VERSION_PATH + "/generate-offer",
+    response_model=OfferGenerationResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+async def create_marketing_offer(
+    payload: OfferGenerationRequest,
+) -> OfferGenerationResponse:
+    """Generate EN + Greek property offer copy and visual banner URL."""
+    return await generate_bilingual_offer(payload)

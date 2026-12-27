@@ -1,6 +1,7 @@
 import json
 import os
 import time
+import urllib.parse
 from datetime import UTC, datetime
 
 import redis.asyncio as redis
@@ -12,12 +13,15 @@ from pydantic import ValidationError
 from redis.exceptions import RedisError
 
 from .governance import mask_pii
-from .rag import hybrid_search
+from .rag import get_property_by_code, hybrid_search
 from .schemas import (
+    BilingualOfferCopy,
     ChatRequest,
     ChatResponse,
     KnowledgeItem,
     LLMStructuredOutput,
+    OfferGenerationRequest,
+    OfferGenerationResponse,
     RecentLogEntry,
     SearchRequest,
     TelemetryInfo,
@@ -201,9 +205,7 @@ async def process_chat_message(req: ChatRequest) -> ChatResponse:
     )
 
     # 3. Call primary Gemini model with automatic self-healing fallback to Fast
-    gemini_client = genai.Client(
-        http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=2))
-    )
+    gemini_client = genai.Client()
     chosen_model = _select_primary_model(req)
     fallback_used = False
 
@@ -212,6 +214,9 @@ async def process_chat_message(req: ChatRequest) -> ChatResponse:
         temperature=0.2,
         response_mime_type="application/json",
         response_schema=LLMStructuredOutput,
+        http_options=types.HttpOptions(
+            retry_options=types.HttpRetryOptions(attempts=2)
+        ),
     )
 
     try:
@@ -320,4 +325,82 @@ async def get_telemetry_summary() -> TelemetrySummaryResponse:
         fallback_count=fb_count,
         requests_by_model=by_model,
         recent_logs=recent_logs,
+    )
+
+
+async def generate_bilingual_offer(
+    req: OfferGenerationRequest,
+) -> OfferGenerationResponse:
+    """Generates EN/EL marketing copy and a photorealistic AI property render URL."""
+    prop = await get_property_by_code(req.property_code)
+    if prop is None:
+        rag_res = await hybrid_search(
+            SearchRequest(
+                query=f"{req.property_code} {req.city}", doc_type="property", limit=1
+            )
+        )
+        prop = rag_res.results[0] if rag_res.results else None
+
+    prop_code = prop.code if prop else req.property_code
+    prop_title = prop.title if prop else f"{req.city} Featured Property"
+    price_eur = prop.price_eur if prop else req.budget_eur
+    city_label = (prop.city if prop and prop.city else req.city) or "Cyprus"
+    pr_eligible = bool(prop.pr_eligible) if prop else False
+    prop_desc = prop.description if prop else req.crm_summary
+
+    prompt = (
+        f"Create a personalized real estate offer in BOTH English and Greek for client "
+        f"'{req.client_name}'.\n"
+        f"Client context: {req.crm_summary}\n"
+        f"Property: [{prop_code}] {prop_title} in {city_label}, Price EUR {price_eur}, "
+        f"PR-eligible: {pr_eligible}. Details: {prop_desc}\n"
+        f"Do not invent facts or promise discounts."
+    )
+
+    gemini_client = genai.Client()
+
+    gen_config = types.GenerateContentConfig(
+        temperature=0.4,
+        response_mime_type="application/json",
+        response_schema=BilingualOfferCopy,
+        http_options=types.HttpOptions(
+            retry_options=types.HttpRetryOptions(attempts=2)
+        ),
+    )
+
+    try:
+        response = await gemini_client.aio.models.generate_content(
+            model=FAST_MODEL, contents=prompt, config=gen_config
+        )
+    except APIError as err:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Gemini offer generation error: {err.message}",
+        ) from err
+
+    if not response.text:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Empty offer response from Gemini.",
+        )
+
+    try:
+        copy_data = BilingualOfferCopy.model_validate_json(response.text)
+    except ValidationError as val_err:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Invalid bilingual copy JSON.",
+        ) from val_err
+
+    card_url = (
+        f"https://image.pollinations.ai/prompt/{urllib.parse.quote(copy_data.image_prompt)}"
+        "?width=1200&height=630&nologo=true&model=flux"
+    )
+
+    return OfferGenerationResponse(
+        property_code=prop_code,
+        property_title=prop_title,
+        price_eur=price_eur,
+        bilingual_copy=copy_data,
+        card_image_url=card_url,
     )

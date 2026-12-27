@@ -752,6 +752,50 @@
           "name": "Gmail account"
         }
       }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://fastapi-gateway:8000/api/v1/generate-offer",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  {\n    client_name: $('Parse WhatsApp Payload').item.json.contact_name,\n    property_code: $('Call FastAPI AI Gateway').item.json.ai.recommended_codes[0] || \"LIM-102\",\n    city: $('Call FastAPI AI Gateway').item.json.ai.extracted_city || \"Cyprus\",\n    budget_eur: $('Call FastAPI AI Gateway').item.json.ai.extracted_budget_eur,\n    crm_summary: $('Call FastAPI AI Gateway').item.json.ai.crm_summary\n  }\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3296,
+        -80
+      ],
+      "id": "dabab8e5-65bc-4306-81fc-eab2ebbe3391",
+      "name": "Generate Bilingual Offer",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pcKqsF64SlTeiWpr",
+          "name": "FastAPI Gateway Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hook.eu1.make.com/8hi3278ayt3ck2u75wzubkw4ldst4wt2",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  {\n    client_name: $('Parse WhatsApp Payload').item.json.contact_name,\n    phone: $('Parse WhatsApp Payload').item.json.phone,\n    utm_source: $('Parse WhatsApp Payload').item.json.utm_source,\n    lead_score: $('Call FastAPI AI Gateway').item.json.ai.lead_score,\n    crm_summary: $('Call FastAPI AI Gateway').item.json.ai.crm_summary,\n    property_code: $json.property_code,\n    price_eur: $json.price_eur,\n    headline_en: $json.bilingual_copy.headline_en,\n    pitch_en: $json.bilingual_copy.pitch_en,\n    headline_el: $json.bilingual_copy.headline_el,\n    pitch_el: $json.bilingual_copy.pitch_el,\n    card_image_url: $json.card_image_url\n  }\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3520,
+        -80
+      ],
+      "id": "c85514a8-8455-4702-81f9-7ff99870ac03",
+      "name": "Trigger Make.com"
     }
   ],
   "pinData": {},
@@ -970,6 +1014,28 @@
           }
         ]
       ]
+    },
+    "Create a deal": {
+      "main": [
+        [
+          {
+            "node": "Generate Bilingual Offer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Bilingual Offer": {
+      "main": [
+        [
+          {
+            "node": "Trigger Make.com",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": true,
@@ -981,7 +1047,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "availableInMCP": false
   },
-  "versionId": "3507028c-5c4c-4db9-a9d3-df2929165745",
+  "versionId": "2d4257f0-a2a8-478b-806b-f43c72c562b3",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "fc505c7b53c44b8ebf1eca4be001f4d56acc2515b05a9b3e379ffe12782060e3"
