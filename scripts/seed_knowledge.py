@@ -322,7 +322,7 @@ def main() -> None:
 
     print(f"1/3 Generating {len(KNOWLEDGE_ITEMS)} vectors via {EMBEDDING_MODEL}...")
     gemini = genai.Client()
-    texts = [_format_text_for_embedding(item) for item in KNOWLEDGE_ITEMS]
+    texts: list = [_format_text_for_embedding(item) for item in KNOWLEDGE_ITEMS]
 
     embed_resp = gemini.models.embed_content(
         model=EMBEDDING_MODEL,

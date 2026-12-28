@@ -366,6 +366,10 @@ async def generate_bilingual_offer(
     gemini_client = genai.Client()
 
     gen_config = types.GenerateContentConfig(
+        system_instruction=(
+            "You are a senior Cyprus luxury real estate copywriter. "
+            "Write complete, vivid copy for every field; never output '...' placeholders."
+        ),
         temperature=0.4,
         response_mime_type="application/json",
         response_schema=BilingualOfferCopy,

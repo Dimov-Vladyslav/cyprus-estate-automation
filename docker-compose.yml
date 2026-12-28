@@ -46,6 +46,24 @@ services:
       - redis
       - qdrant
 
+  dashboard:
+    build: ./dashboard
+    container_name: authomatization-dashboard
+    restart: unless-stopped
+    ports:
+      - "8501:8501"
+    env_file:
+      - .env
+    environment:
+      - FASTAPI_URL=http://fastapi-gateway:8000
+      - N8N_URL=http://n8n:5678
+    volumes:
+      - ./dashboard:/app
+    depends_on:
+      - fastapi-gateway
+      - n8n
+      - redis
+
 volumes:
   redis_data:
   qdrant_storage:
