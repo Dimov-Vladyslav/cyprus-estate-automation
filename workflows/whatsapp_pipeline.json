@@ -782,7 +782,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://hook.eu1.make.com/8hi3278ayt3ck2u75wzubkw4ldst4wt2",
+        "url": "https://hook.eu1.make.com/MAKE_WEBHOOK_ID",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{\n  {\n    client_name: $('Parse WhatsApp Payload').item.json.contact_name,\n    phone: $('Parse WhatsApp Payload').item.json.phone,\n    utm_source: $('Parse WhatsApp Payload').item.json.utm_source,\n    lead_score: $('Call FastAPI AI Gateway').item.json.ai.lead_score,\n    crm_summary: $('Call FastAPI AI Gateway').item.json.ai.crm_summary,\n    property_code: $json.property_code,\n    price_eur: $json.price_eur,\n    headline_en: $json.bilingual_copy.headline_en,\n    pitch_en: $json.bilingual_copy.pitch_en,\n    headline_el: $json.bilingual_copy.headline_el,\n    pitch_el: $json.bilingual_copy.pitch_el,\n    card_image_url: $json.card_image_url\n  }\n}}",

@@ -24,10 +24,13 @@ services:
     restart: unless-stopped
     ports:
       - "5678:5678"
+    env_file:
+      - .env
     environment:
       - TZ=Asia/Nicosia
       - GENERIC_TIMEZONE=Asia/Nicosia
       - WEBHOOK_URL=${WEBHOOK_URL:-http://localhost:5678/}
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
     volumes:
       - n8n_data:/home/node/.n8n
 
