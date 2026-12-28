@@ -4,58 +4,6 @@ End-to-end **AI Ecosystem & Revenue Automation Platform** built for the Cyprus r
 
 ---
 
-## System Architecture
-
-```mermaid
-flowchart LR
-    subgraph Channels["Omnichannel Acquisition"]
-        WA["WhatsApp Cloud API (EN / EL / RU)"]
-        VAPI["Vapi + ElevenLabs (24/7 Voice AI)"]
-        UI["Streamlit Control Console (:8501)"]
-    end
-
-    subgraph Orchestration["Self-Hosted n8n (:5678)"]
-        WH["HMAC-SHA256 + 24h Redis Idempotency"]
-        HITL["Human-in-the-Loop Lock (Pause / Resume)"]
-        ERR["Global Error Handler (Self-Healing Alerts)"]
-        CRON["09:00 Cyprus CMO Insights Scheduler"]
-    end
-
-    subgraph Core["FastAPI AI Gateway (:8000)"]
-        GOV["X-API-Key + Rate Limit + GDPR PII Redactor"]
-        RAG["Hybrid Vector Search (SKU + Cyprus PR/VAT Law)"]
-        RTR["Tiered Gemini Router (Pro -> Fast Fallback)"]
-        OFR["Bilingual EN/EL Offer + Flux Render Engine"]
-        ANL["Deterministic UTM Deep-Funnel Aggregator"]
-    end
-
-    subgraph Data["Stateful Storage"]
-        QD[("Qdrant Vector DB (:6333)")]
-        RD[("Redis Cache & Audit (:6379)")]
-    end
-
-    subgraph Ops["CRM, Creative & Executive Ops"]
-        HS["HubSpot CRM (Contacts & VIP Deals)"]
-        GS["Google Sheets + Calendar + Gmail HITL"]
-        MK["Make.com -> ClickUp Task + Villa Card"]
-    end
-
-    WA --> WH
-    UI --> WH
-    VAPI --> Orchestration
-    WH --> HITL --> GOV
-    GOV --> RAG --> QD
-    RAG --> RTR --> RD
-    Orchestration --> HS
-    Orchestration --> GS
-    Orchestration --> OFR --> MK
-    CRON --> GS
-    CRON --> ANL --> RD
-    Orchestration -.-> ERR --> RD
-```
-
----
-
 ## Key Engineering & Business Capabilities
 
 ### 1. Production Reliability & Security (`n8n` + `FastAPI` + `Redis`)
