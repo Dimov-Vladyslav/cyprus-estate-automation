@@ -2,6 +2,7 @@ import json
 import os
 import time
 import urllib.parse
+from collections import Counter, defaultdict
 from datetime import UTC, datetime
 
 import redis.asyncio as redis
@@ -16,14 +17,19 @@ from .governance import mask_pii
 from .rag import get_property_by_code, hybrid_search
 from .schemas import (
     BilingualOfferCopy,
+    CampaignMetrics,
     ChatRequest,
     ChatResponse,
+    ExecutiveBriefOutput,
+    FunnelAnalyticsRequest,
+    FunnelRowInput,
     KnowledgeItem,
     LLMStructuredOutput,
     OfferGenerationRequest,
     OfferGenerationResponse,
     RecentLogEntry,
     SearchRequest,
+    StrategicBriefResponse,
     TelemetryInfo,
     TelemetrySummaryResponse,
 )
@@ -404,3 +410,198 @@ async def generate_bilingual_offer(
         bilingual_copy=copy_data,
         card_image_url=card_url,
     )
+
+
+def _parse_number(val: float | str | None) -> float | None:
+    """Safely parses numeric cells from Google Sheets (handles empty strings/commas)."""
+    if val is None or isinstance(val, bool):
+        return None
+    if isinstance(val, int | float):
+        return float(val)
+    cleaned = val.strip().replace(" ", "").replace(",", ".")
+    if not cleaned:
+        return None
+    try:
+        return float(cleaned)
+    except ValueError:
+        return None
+
+
+def _aggregate_campaigns(
+    rows: list[FunnelRowInput],
+) -> tuple[list[CampaignMetrics], int, float, int]:
+    """Computes deterministic deep-funnel KPIs per UTM source before calling LLM."""
+    grouped: dict[str, list[FunnelRowInput]] = defaultdict(list)
+    for row in rows:
+        source = (row.utm_source or "direct_organic").strip() or "direct_organic"
+        grouped[source].append(row)
+
+    campaigns: list[CampaignMetrics] = []
+    total_qualified = 0
+    total_pipeline_eur = 0
+
+    for source, items in grouped.items():
+        count = len(items)
+        scores: list[float] = []
+        budgets: list[int] = []
+        cities: list[str] = []
+        qualified = 0
+        high_intent = 0
+        spend = 0.0
+
+        for item in items:
+            score = _parse_number(item.lead_score) or 0.0
+            scores.append(score)
+            if score >= 60:
+                qualified += 1
+            if item.next_action in ("book_viewing", "human_handoff", "send_offer"):
+                high_intent += 1
+
+            budget = _parse_number(item.budget_eur)
+            if budget and budget > 0:
+                budget_int = int(budget)
+                budgets.append(budget_int)
+                total_pipeline_eur += budget_int
+
+            if item.city and item.city.strip():
+                cities.append(item.city.strip().title())
+
+            spend += _parse_number(item.cost_usd) or 0.0
+
+        total_qualified += qualified
+        top_city = Counter(cities).most_common(1)[0][0] if cities else None
+        avg_budget = (round(sum(budgets) / len(budgets))) if budgets else None
+
+        campaigns.append(
+            CampaignMetrics(
+                utm_source=source,
+                total_leads=count,
+                qualified_leads=qualified,
+                qualification_rate_pct=round((qualified / count) * 100, 1),
+                high_intent_actions=high_intent,
+                avg_lead_score=round(sum(scores) / count, 1),
+                avg_budget_eur=avg_budget,
+                top_city=top_city,
+                ai_spend_usd=round(spend, 6),
+            )
+        )
+
+    campaigns.sort(
+        key=lambda c: (c.qualified_leads, c.avg_lead_score, c.total_leads),
+        reverse=True,
+    )
+    overall_qual = round((total_qualified / len(rows)) * 100, 1) if rows else 0.0
+    return campaigns, len(rows), overall_qual, total_pipeline_eur
+
+
+async def generate_strategic_brief(
+    req: FunnelAnalyticsRequest,
+) -> StrategicBriefResponse:
+    """Aggregates UTM funnel metrics and generates a CMO brief via LLM."""
+    campaigns, total_leads, overall_qual_pct, total_pipeline = _aggregate_campaigns(
+        req.rows
+    )
+    kpi_json = json.dumps([c.model_dump() for c in campaigns], indent=2)
+    prompt = (
+        "You are a Chief Marketing Strategist for a Cyprus real estate agency.\n"
+        f"Analyze these verified deep-funnel campaign KPIs ({total_leads} total leads, "
+        f"{overall_qual_pct}% qualified, EUR {total_pipeline} total stated budget):\n"
+        f"{kpi_json}\n\n"
+        "Focus on deep-funnel revenue quality (lead_score >= 60, high_intent_actions, "
+        "and stated EUR budgets), NOT vanity click volume. Recommend concrete budget "
+        "shifts across Meta Ads, Google Ads, and the 24/7 Voice Receptionist."
+    )
+
+    gemini_client = genai.Client()
+    chosen_model = PRO_MODEL
+    fallback_used = False
+    gen_config = types.GenerateContentConfig(
+        temperature=0.25,
+        response_mime_type="application/json",
+        response_schema=ExecutiveBriefOutput,
+        http_options=types.HttpOptions(
+            retry_options=types.HttpRetryOptions(attempts=2)
+        ),
+    )
+
+    try:
+        response = await gemini_client.aio.models.generate_content(
+            model=chosen_model,
+            contents=prompt,
+            config=gen_config,
+        )
+    except APIError:
+        chosen_model = FAST_MODEL
+        fallback_used = True
+        try:
+            response = await gemini_client.aio.models.generate_content(
+                model=FAST_MODEL,
+                contents=prompt,
+                config=gen_config,
+            )
+        except APIError as fallback_err:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Gemini analytics error: {fallback_err.message}",
+            ) from fallback_err
+
+    if not response.text:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Empty strategic brief response from Gemini.",
+        )
+
+    try:
+        brief = ExecutiveBriefOutput.model_validate_json(response.text)
+    except ValidationError as val_err:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Strategic brief failed Pydantic schema validation.",
+        ) from val_err
+
+    report = StrategicBriefResponse(
+        generated_at_utc=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        total_leads_analyzed=total_leads,
+        overall_qualification_rate_pct=overall_qual_pct,
+        total_pipeline_eur=total_pipeline,
+        model_used=chosen_model,
+        fallback_used=fallback_used,
+        campaigns=campaigns,
+        brief=brief,
+    )
+
+    r = None
+    try:
+        r = redis.from_url(REDIS_URL, decode_responses=True)
+        await r.set("analytics:latest_brief", report.model_dump_json())
+    except (RedisError, OSError, ValueError):
+        pass
+    finally:
+        if r is not None:
+            await r.aclose()
+
+    return report
+
+
+async def get_latest_strategic_brief() -> StrategicBriefResponse:
+    """Returns the most recent deep-funnel strategic brief cached in Redis."""
+    r = None
+    try:
+        r = redis.from_url(REDIS_URL, decode_responses=True)
+        raw = await r.get("analytics:latest_brief")
+    except (RedisError, OSError, ValueError) as err:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Redis analytics cache is unreachable.",
+        ) from err
+    finally:
+        if r is not None:
+            await r.aclose()
+
+    if not isinstance(raw, str) or not raw:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No strategic brief generated yet. Trigger /analytics/brief first.",
+        )
+
+    return StrategicBriefResponse.model_validate_json(raw)

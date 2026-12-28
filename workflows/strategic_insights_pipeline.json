@@ -1,0 +1,285 @@
+{
+  "name": "Strategic Insights Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "be23d55c-7009-4793-96d0-151b2bb26f71",
+      "name": "Daily 09:00 Cyprus"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "generate-brief",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        192
+      ],
+      "id": "375ce9d6-2cd5-4396-8c2e-7774f8afdba7",
+      "name": "On-Demand Brief Webhook",
+      "webhookId": "8bb6474e-d70a-4e02-a164-5f6f9682bcc2"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1WSMibeJXIEfT4fpsDrz1He7ZI1fJ8ipWEOH_G4IxTWk",
+          "mode": "list",
+          "cachedResultName": "Cyprus Estate",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1WSMibeJXIEfT4fpsDrz1He7ZI1fJ8ipWEOH_G4IxTWk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Лист1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1WSMibeJXIEfT4fpsDrz1He7ZI1fJ8ipWEOH_G4IxTWk/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        96
+      ],
+      "id": "d3302460-0e20-460d-947e-745948981464",
+      "name": "Read Funnel Sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "WqMN6tUW1IQB0BjK",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const allItems = $input.all();\n\nconst rows = allItems\n  .map((item) => item.json)\n  .filter((r) => r.utm_source || r.intent || r.lead_score !== undefined)\n  .map((r) => ({\n    utm_source: String(r.utm_source || \"direct_organic\"),\n    city: r.city ? String(r.city) : null,\n    budget_eur: r.budget_eur ?? null,\n    lead_score: r.lead_score ?? 0,\n    sentiment: r.sentiment ?? 0.5,\n    intent: String(r.intent || \"general\"),\n    next_action: String(r.next_action || \"none\"),\n    cost_usd: r.cost_usd ?? 0,\n  }));\n\nif (rows.length === 0) {\n  throw new Error(\"Google Sheet has no funnel rows to analyze yet.\");\n}\n\nreturn [{ json: { rows } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        96
+      ],
+      "id": "8cc885e0-d326-4a29-85cb-5de8296fd262",
+      "name": "Pack Anonymized Rows"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://fastapi-gateway:8000/api/v1/analytics/brief",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        96
+      ],
+      "id": "5c84b741-e1c5-416e-b7d0-5b301ce6b2cc",
+      "name": "Call Strategic Insights API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pcKqsF64SlTeiWpr",
+          "name": "FastAPI Gateway Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "cyprusestate74@gmail.com",
+        "subject": "=[Cyprus Estate Insights] Morning Funnel Brief — {{ $json.total_leads_analyzed }} Leads (EUR {{ $json.total_pipeline_eur }} Pipeline)",
+        "message": "=<div style=\"font-family: Arial, sans-serif; max-width: 640px; color: #0f172a;\">\n  <h2 style=\"color: #0284c7; margin-bottom: 4px;\">Cyprus Estate — Strategic Insights Brief</h2>\n  <p style=\"color: #64748b; margin-top: 0;\">Generated: {{ $json.generated_at_utc }} | Model: {{ $json.model_used }}</p>\n  <hr style=\"border: none; border-top: 1px solid #e2e8f0;\" />\n\n  <p>\n    <strong>Leads Analyzed:</strong> {{ $json.total_leads_analyzed }} &nbsp;|&nbsp;\n    <strong>Qualified (Score &ge; 60):</strong> {{ $json.overall_qualification_rate_pct }}% &nbsp;|&nbsp;\n    <strong>Total Stated Pipeline:</strong> &euro;{{ $json.total_pipeline_eur }}\n  </p>\n\n  <h3>Executive Summary</h3>\n  <p>{{ $json.brief.executive_summary }}</p>\n\n  <h3>Campaign Attribution</h3>\n  <ul>\n    <li><strong>Winning Channel:</strong> {{ $json.brief.winning_campaign }}</li>\n    <li><strong>Bottleneck / Underperforming:</strong> {{ $json.brief.underperforming_campaign }}</li>\n    <li><strong>Cyprus Demand Trends:</strong> {{ $json.brief.demand_trends }}</li>\n  </ul>\n\n  <h3>Actionable Budget Reallocation</h3>\n  <ol>\n    {{ $json.brief.budget_recommendations.map(item => `<li>${item}</li>`).join('') }}\n  </ol>\n</div>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.3,
+      "position": [
+        896,
+        96
+      ],
+      "id": "0dd3b606-133e-40b4-8332-7ec59a9d9092",
+      "name": "Email CMO Morning Brief",
+      "webhookId": "f9cfe555-3c0a-426d-9a28-041f0cfe4f1c",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "7uZwAuscskUdtptL",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "802a898f-11fa-479d-976f-2085bffe56b9",
+              "leftValue": "={{ $('On-Demand Brief Webhook').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        96
+      ],
+      "id": "7f3705d3-b547-4df8-ba06-bdb16e156aeb",
+      "name": "Is Webhook Call?"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $('Call Strategic Insights API').item.json }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "bbbc9832-45c5-4bc9-be75-84f71a0ed676",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On-Demand Brief Webhook": {
+      "main": [
+        [
+          {
+            "node": "Read Funnel Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 09:00 Cyprus": {
+      "main": [
+        [
+          {
+            "node": "Read Funnel Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Funnel Sheet": {
+      "main": [
+        [
+          {
+            "node": "Pack Anonymized Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pack Anonymized Rows": {
+      "main": [
+        [
+          {
+            "node": "Call Strategic Insights API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Strategic Insights API": {
+      "main": [
+        [
+          {
+            "node": "Email CMO Morning Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email CMO Morning Brief": {
+      "main": [
+        [
+          {
+            "node": "Is Webhook Call?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Webhook Call?": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "4AJV3Hi5M6j6l4cz",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "e60d19d3-e1a3-4feb-8b6a-16c4da7e9477",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "fc505c7b53c44b8ebf1eca4be001f4d56acc2515b05a9b3e379ffe12782060e3"
+  },
+  "nodeGroups": [],
+  "id": "KbMVtpQYUvsrqLIT",
+  "tags": []
+}

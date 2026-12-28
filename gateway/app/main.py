@@ -11,16 +11,20 @@ from .governance import check_rate_limit, verify_api_key
 from .rag import hybrid_search
 from .router_llm import (
     generate_bilingual_offer,
+    generate_strategic_brief,
+    get_latest_strategic_brief,
     get_telemetry_summary,
     process_chat_message,
 )
 from .schemas import (
     ChatRequest,
     ChatResponse,
+    FunnelAnalyticsRequest,
     OfferGenerationRequest,
     OfferGenerationResponse,
     SearchRequest,
     SearchResponse,
+    StrategicBriefResponse,
     TelemetrySummaryResponse,
 )
 
@@ -119,3 +123,25 @@ async def create_marketing_offer(
 ) -> OfferGenerationResponse:
     """Generate EN + Greek property offer copy and visual banner URL."""
     return await generate_bilingual_offer(payload)
+
+
+@app.post(
+    API_VERSION_PATH + "/analytics/brief",
+    response_model=StrategicBriefResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+async def create_strategic_brief(
+    payload: FunnelAnalyticsRequest,
+) -> StrategicBriefResponse:
+    """Aggregate Google Sheets funnel KPIs and generate a CMO executive brief."""
+    return await generate_strategic_brief(payload)
+
+
+@app.get(
+    API_VERSION_PATH + "/analytics/latest-brief",
+    response_model=StrategicBriefResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+async def read_latest_strategic_brief() -> StrategicBriefResponse:
+    """Return the latest cached deep-funnel strategic brief from Redis."""
+    return await get_latest_strategic_brief()
